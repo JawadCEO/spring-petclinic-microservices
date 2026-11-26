@@ -26,6 +26,16 @@ class GatewayRoutesTest {
     }
 
     @Test
+    void visitsHaveTheirOwnCircuitBreakerAndFallback() {
+        assertThat(gateway.getDefaultFilters()).noneMatch(filter -> filter.getName().equals("CircuitBreaker"));
+        assertThat(filter("visits-service", "CircuitBreaker").getArgs())
+            .containsEntry("name", "visitsCircuitBreaker")
+            .containsEntry("fallbackUri", "forward:/fallback/visits");
+        assertThat(filter("customers-service", "CircuitBreaker").getArgs()).containsEntry("name", "defaultCircuitBreaker");
+        assertThat(filter("vets-service", "CircuitBreaker").getArgs()).containsEntry("name", "defaultCircuitBreaker");
+    }
+
+    @Test
     void everyRouteIsRateLimitedPerClient() {
         assertThat(gateway.getDefaultFilters()).anySatisfy(filter -> {
             assertThat(filter.getName()).isEqualTo("RequestRateLimiter");
@@ -41,6 +51,11 @@ class GatewayRoutesTest {
         assertThat(hasRetry("vets-service")).isTrue();
         assertThat(hasRetry("customers-service")).isTrue();
         assertThat(hasRetry("genai-service")).isTrue();
+    }
+
+    private org.springframework.cloud.gateway.filter.FilterDefinition filter(String routeId, String name) {
+        return gateway.getRoutes().stream().filter(route -> route.getId().equals(routeId)).findFirst().orElseThrow()
+            .getFilters().stream().filter(filter -> filter.getName().equals(name)).findFirst().orElseThrow();
     }
 
     private boolean hasRetry(String routeId) {
