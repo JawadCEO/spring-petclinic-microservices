@@ -12,6 +12,14 @@ spring:
               args:
                 name: defaultCircuitBreaker
                 fallbackUri: forward:/fallback
+            # Above 10 requests a second, with bursts up to 20, a client gets 429 Too Many Requests.
+            # If Redis is unreachable, requests are let through rather than refused.
+            - name: RequestRateLimiter
+              args:
+                key-resolver: "#{@clientIpKeyResolver}"
+                redis-rate-limiter.replenishRate: 10
+                redis-rate-limiter.burstCapacity: 20
+                redis-rate-limiter.requestedTokens: 1
           # The POST retry is set per route: on visits-service it could store a booking twice
           routes:
             - id: vets-service
@@ -66,9 +74,22 @@ spring:
                     methods: POST
   reactor:
     context-propagation: auto
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: 6379
+
+# The rate limiter lets requests through when Redis is down, so Redis is not part of the gateway's health
+management:
+  health:
+    redis:
+      enabled: false
 ---
 spring:
   config:
     activate:
       on-profile: docker
     import: configserver:http://config-server:8888
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}

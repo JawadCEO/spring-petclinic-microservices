@@ -26,6 +26,17 @@ class GatewayRoutesTest {
     }
 
     @Test
+    void everyRouteIsRateLimitedPerClient() {
+        assertThat(gateway.getDefaultFilters()).anySatisfy(filter -> {
+            assertThat(filter.getName()).isEqualTo("RequestRateLimiter");
+            assertThat(filter.getArgs())
+                .containsEntry("redis-rate-limiter.replenishRate", "10")
+                .containsEntry("redis-rate-limiter.burstCapacity", "20")
+                .containsEntry("key-resolver", "#{@clientIpKeyResolver}");
+        });
+    }
+
+    @Test
     void theOtherRoutesKeepTheirRetry() {
         assertThat(hasRetry("vets-service")).isTrue();
         assertThat(hasRetry("customers-service")).isTrue();
