@@ -232,6 +232,16 @@ Then run `docker compose up -d` again. The file is ignored by Git, so it only af
 machine, and the smoke test picks up the new port by itself. Nothing else is affected:
 the gateway reaches customers-service inside Docker, not through this port.
 
+### Port 8080 is already in use
+
+Another program on 8080 stops the gateway, and so the whole UI, from starting. Add this to `.env`, run
+`docker compose up -d` again, and open the UI on that port, for example http://localhost:18080.
+The test scripts find the new port by themselves.
+
+```
+GATEWAY_PORT=18080
+```
+
 ### Port 5432 is already in use
 
 Another PostgreSQL on your laptop stops the `postgres` container from starting. Add this to `.env`
