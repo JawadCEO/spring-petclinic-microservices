@@ -1,6 +1,12 @@
 <h2>Visits</h2>
 
-<form ng-submit="$ctrl.submit()">
+<div class="alert alert-warning degraded-banner" role="alert" ng-if="$ctrl.degraded">
+    <strong>Booking is temporarily unavailable.</strong>
+    The visits service is not responding. Your other work is not affected, and this page shows the
+    booking form again as soon as the service is back.
+</div>
+
+<form ng-submit="$ctrl.submit()" ng-if="!$ctrl.degraded">
 
     <div class="form-group">
         <label>Date</label>
