@@ -117,8 +117,12 @@ services:
         condition: service_healthy
       discovery-server:
         condition: service_healthy
+      # Start order only: the rate limiter lets requests through while Redis is down
+      redis:
+        condition: service_started
     ports:
-     - 8080:8080
+     # Set GATEWAY_PORT in .env if 8080 is taken on your machine
+     - ${GATEWAY_PORT:-8080}:8080
 
   notification-alert-service:
     image: petclinic/spring-petclinic-notification-alert-service
@@ -166,6 +170,19 @@ services:
       - alerts-db:/var/lib/postgresql/data
     ports:
      - ${ALERTS_DB_PORT:-5432}:5432
+
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   tracing-server:
     image: openzipkin/zipkin

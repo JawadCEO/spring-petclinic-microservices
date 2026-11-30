@@ -8,6 +8,7 @@
 # Options (environment variables):
 #   HOST            host the stack is published on        (default: localhost)
 #   CUSTOMERS_PORT  host port of customers-service        (default: read from docker compose, else 8081)
+#   GATEWAY_PORT    host port of api-gateway              (default: read from docker compose, else 8080)
 #   TIMEOUT         per-request timeout in seconds        (default: 5)
 #   WAIT            total seconds to wait for services    (default: 120; 0 = single attempt, no waiting)
 #                   that are still starting, shared by all checks
@@ -67,6 +68,18 @@ detect_customers_port() {
   fi
 }
 CUSTOMERS_PORT="${CUSTOMERS_PORT:-$(detect_customers_port)}"
+
+# the gateway's host port can be moved in .env (GATEWAY_PORT), so ask compose where it is published
+detect_gateway_port() {
+  local mapping
+  mapping="$(docker compose port api-gateway 8080 2> /dev/null | tr -d '\r')"
+  if [[ -n "${mapping}" ]]; then
+    echo "${mapping##*:}"
+  else
+    echo 8080
+  fi
+}
+GATEWAY_PORT="${GATEWAY_PORT:-$(detect_gateway_port)}"
 
 # --- probes: each returns 0 on success and prints a short detail line ---
 
@@ -161,7 +174,7 @@ echo "${BOLD}Phase 1 smoke test${RESET} against ${HOST} (customers-service on po
 section "Platform services"
 check "config-server :8888"        probe_http "http://${HOST}:8888/actuator/health"
 check "discovery-server :8761"     probe_http "http://${HOST}:8761/actuator/health"
-check "api-gateway :8080"          probe_http "http://${HOST}:8080/actuator/health"
+check "api-gateway :${GATEWAY_PORT}"  probe_http "http://${HOST}:${GATEWAY_PORT}/actuator/health"
 check "admin-server :9090"         probe_http "http://${HOST}:9090/actuator/health"
 
 section "Business services"
@@ -171,9 +184,9 @@ check "vets-service :8083"         probe_http "http://${HOST}:8083/actuator/heal
 check "genai-service :8084"        probe_http "http://${HOST}:8084/actuator/health"
 
 section "Gateway routes"
-check "gateway -> customers"       probe_http "http://${HOST}:8080/api/customer/owners"
-check "gateway -> vets"            probe_http "http://${HOST}:8080/api/vet/vets"
-check "gateway -> visits"          probe_http "http://${HOST}:8080/api/visit/pets/visits?petId=1"
+check "gateway -> customers"       probe_http "http://${HOST}:${GATEWAY_PORT}/api/customer/owners"
+check "gateway -> vets"            probe_http "http://${HOST}:${GATEWAY_PORT}/api/vet/vets"
+check "gateway -> visits"          probe_http "http://${HOST}:${GATEWAY_PORT}/api/visit/pets/visits?petId=1"
 
 section "Observability"
 check "tracing-server (Zipkin) :9411" probe_http "http://${HOST}:9411/health"

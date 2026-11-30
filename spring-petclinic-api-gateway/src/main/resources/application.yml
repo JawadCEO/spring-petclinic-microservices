@@ -7,11 +7,16 @@ spring:
     gateway:
       server:
         webflux:
+          # Circuit breakers are set per route: visits-service has its own, with its own fallback
           default-filters:
-            - name: CircuitBreaker
+            # Above 10 requests a second, with bursts up to 20, a client gets 429 Too Many Requests.
+            # If Redis is unreachable, requests are let through rather than refused.
+            - name: RequestRateLimiter
               args:
-                name: defaultCircuitBreaker
-                fallbackUri: forward:/fallback
+                key-resolver: "#{@clientIpKeyResolver}"
+                redis-rate-limiter.replenishRate: 10
+                redis-rate-limiter.burstCapacity: 20
+                redis-rate-limiter.requestedTokens: 1
           # The POST retry is set per route: on visits-service it could store a booking twice
           routes:
             - id: vets-service
@@ -20,6 +25,10 @@ spring:
                 - Path=/api/vet/**
               filters:
                 - StripPrefix=2
+                - name: CircuitBreaker
+                  args:
+                    name: defaultCircuitBreaker
+                    fallbackUri: forward:/fallback
                 - name: Retry
                   args:
                     retries: 1
@@ -31,12 +40,26 @@ spring:
                 - Path=/api/visit/**
               filters:
                 - StripPrefix=2
+                # Opens after repeated failures; while open, callers get the visits fallback at once
+                - name: CircuitBreaker
+                  args:
+                    name: visitsCircuitBreaker
+                    fallbackUri: forward:/fallback/visits
+                    # A 500 is a bug to see, not an outage, so it is passed through
+                    statusCodes:
+                      - 502
+                      - 503
+                      - 504
             - id: customers-service
               uri: lb://customers-service
               predicates:
                 - Path=/api/customer/**
               filters:
                 - StripPrefix=2
+                - name: CircuitBreaker
+                  args:
+                    name: defaultCircuitBreaker
+                    fallbackUri: forward:/fallback
                 - name: Retry
                   args:
                     retries: 1
@@ -48,6 +71,10 @@ spring:
                 - Path=/api/alert/**
               filters:
                 - StripPrefix=2
+                - name: CircuitBreaker
+                  args:
+                    name: defaultCircuitBreaker
+                    fallbackUri: forward:/fallback
             - id: notification-alert-websocket
               uri: lb:ws://notification-alert-service
               predicates:
@@ -66,9 +93,27 @@ spring:
                     methods: POST
   reactor:
     context-propagation: auto
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: 6379
+
+petclinic:
+  visits-circuit-breaker:
+    # How long the breaker stays open before it tests recovery with 3 calls
+    wait-in-open-state: 30s
+
+# The rate limiter lets requests through when Redis is down, so Redis is not part of the gateway's health
+management:
+  health:
+    redis:
+      enabled: false
 ---
 spring:
   config:
     activate:
       on-profile: docker
     import: configserver:http://config-server:8888
+  data:
+    redis:
+      host: ${REDIS_HOST:redis}

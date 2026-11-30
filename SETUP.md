@@ -1,7 +1,13 @@
 # Setup guide
 
 How to run the whole PetClinic stack plus Kafka on your laptop and check that it works.
-This covers Phases 1 and 2; Phase 3 extends it.
+This covers all three phases.
+
+> **Before a demo:** do not run `./scripts/phase3-smoke-test.sh`. It stops visits-service for a minute
+> or two to test the outage handling. Use `./scripts/phase2-smoke-test.sh` to check a demo stack.
+
+The UI and the API are on port 8080 unless you moved it with `GATEWAY_PORT` in `.env`
+([Port 8080](#port-8080-is-already-in-use)); replace 8080 below with your port.
 
 ## Prerequisites
 
@@ -58,7 +64,7 @@ Kafka has no volume, so topics and messages are discarded on `down` and recreate
 
 | Service | URL or port on your laptop |
 |---|---|
-| PetClinic UI and API gateway | http://localhost:8080 |
+| PetClinic UI and API gateway | http://localhost:8080, or `GATEWAY_PORT` |
 | Config server | http://localhost:8888 |
 | Discovery server (Eureka) | http://localhost:8761 |
 | customers-service | 8081 (see [Port 8081](#port-8081-is-already-in-use)) |
@@ -112,9 +118,22 @@ volume. To start a demo with an empty audit table, run `docker compose down -v` 
 ./scripts/phase2-smoke-test.sh
 ```
 
-CI validates the compose file, lints the scripts and runs the unit and integration tests, but it
-does not start the stack. Run the smoke test on each laptop before a demo and record the result
-in the sprint report.
+The Phase 3 smoke test runs all of that, then the end-to-end test, a visits outage and the rate
+limit. It stops visits-service for a minute or two and starts it again, so run it on a test stack,
+never during a demo. It needs Python 3.9 or newer for the end-to-end test.
+
+```bash
+./scripts/phase3-smoke-test.sh
+```
+
+| Check | What it proves |
+| --- | --- |
+| End-to-end (`scripts/e2e-test.py`) | A booking through the gateway gives one live WebSocket alert and one audit record, and so does its cancellation. It books for owner 6, pet 7 by default; `OWNER_ID` and `PET_ID` change that. Its records stay in the audit table |
+| Visits outage | With visits-service stopped, reads and bookings get the visits fallback (503, `X-Petclinic-Degraded: true`), other pages keep working, and normal answers return once it is back |
+| Rate limit (`scripts/rate-limit-test.sh`) | A burst of 60 parallel requests from one client gets 429s; normal browsing afterwards does not |
+
+CI runs the Phase 3 smoke test and the regression test on a freshly built stack for every pull
+request. Run the smoke test on each laptop before a demo and record the result in the sprint report.
 
 ## Regression tests
 
@@ -145,8 +164,24 @@ This setup is for local development only: the project has no login, `/ws` accept
 PostgreSQL is published on the host with a default password.
 
 The urgent visit types are configuration: set `URGENT_VISIT_TYPES=EMERGENCY,URGENT_CARE,SURGERY`
-in `.env` and run `docker compose up -d`. Live alerts go to the STOMP topic
-`/topic/notifications` at `ws://localhost:8080/ws`; the bell that shows them in the UI is Phase 3.
+in `.env` and run `docker compose up -d`.
+
+Phase 3 additions to try:
+
+- **Bell and toasts.** Keep the UI open in a second window and book a visit in the first. A toast
+  appears with the pet, the visit type and the time; an emergency booking is red. The bell in the
+  menu bar counts new alerts and resets when opened. A cancellation shows as grey, never as an
+  emergency.
+- **Banner.** Run `docker compose stop visits-service`, then open Add Visit: a banner replaces the
+  booking form. Run `docker compose start visits-service`; within about a minute the form returns.
+- **Rate limit.** `./scripts/rate-limit-test.sh` sends a burst and shows how many requests got 429.
+  Each client IP may make 10 requests a second, with bursts up to 20. The key is the address the
+  gateway sees, so every browser behind one router or proxy shares one bucket; `X-Forwarded-For` is
+  not used, because any client could set it to escape the limit. The owner page
+  (`/api/gateway/owners/{id}`) is built by the gateway itself and is not rate limited; the bell looks
+  pet names up there, so alerts never use up the bucket that ordinary pages need.
+- **Owner page during an outage.** With visits-service stopped, the owner page shows a warning that
+  visits may be missing, instead of quietly showing none.
 
 ## Contract test
 
@@ -231,6 +266,16 @@ CUSTOMERS_PORT=18081
 Then run `docker compose up -d` again. The file is ignored by Git, so it only affects your
 machine, and the smoke test picks up the new port by itself. Nothing else is affected:
 the gateway reaches customers-service inside Docker, not through this port.
+
+### Port 8080 is already in use
+
+Another program on 8080 stops the gateway, and so the whole UI, from starting. Add this to `.env`, run
+`docker compose up -d` again, and open the UI on that port, for example http://localhost:18080.
+The test scripts find the new port by themselves.
+
+```
+GATEWAY_PORT=18080
+```
 
 ### Port 5432 is already in use
 

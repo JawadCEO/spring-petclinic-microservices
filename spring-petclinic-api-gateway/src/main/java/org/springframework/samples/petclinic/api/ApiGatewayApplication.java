@@ -87,4 +87,25 @@ public class ApiGatewayApplication {
             .timeLimiterConfig(TimeLimiterConfig.custom().timeoutDuration(Duration.ofSeconds(10)).build())
             .build());
     }
+
+    /**
+     * The visits route's own breaker: it opens when at least half of the last 10 calls failed, stays
+     * open for 30 seconds by default, then lets 3 calls through to test whether visits-service is back.
+     * Only unavailability counts: 502, 503, 504, no answer, or no answer within 3 seconds.
+     */
+    @Bean
+    public Customizer<ReactiveResilience4JCircuitBreakerFactory> visitsCircuitBreakerCustomizer(
+        @Value("${petclinic.visits-circuit-breaker.wait-in-open-state:30s}") Duration waitInOpenState) {
+        return factory -> factory.configure(builder -> builder
+            .circuitBreakerConfig(CircuitBreakerConfig.custom()
+                .slidingWindowSize(10)
+                .minimumNumberOfCalls(10)
+                .failureRateThreshold(50)
+                .waitDurationInOpenState(waitInOpenState)
+                .permittedNumberOfCallsInHalfOpenState(3)
+                .build())
+            // A hanging visits-service gets the fallback after 3 seconds, not 10
+            .timeLimiterConfig(TimeLimiterConfig.custom().timeoutDuration(Duration.ofSeconds(3)).build()),
+            "visitsCircuitBreaker");
+    }
 }

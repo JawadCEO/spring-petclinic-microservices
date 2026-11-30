@@ -1,0 +1,25 @@
+<div class="notification-bell">
+    <button type="button" class="btn btn-link nav-link bell-button" ng-click="$ctrl.toggle()"
+            title="Visit alerts" aria-label="Visit alerts, {{$ctrl.unread}} new">
+        <span class="fa fa-bell"></span>
+        <span class="bell-count" ng-if="$ctrl.unread > 0">{{$ctrl.unread}}</span>
+    </button>
+    <div class="bell-menu" ng-if="$ctrl.open">
+        <div class="bell-empty" ng-if="!$ctrl.alerts.length">No alerts yet</div>
+        <div class="bell-item" ng-repeat="a in $ctrl.alerts"
+             ng-class="{'is-urgent': a.urgent, 'is-cancelled': a.cancelled}">
+            <div class="bell-item-title">{{a.title}}</div>
+            <div>{{a.petName}} &middot; {{a.visitType}} &middot; {{a.visitDate}}</div>
+            <div class="bell-item-time">{{a.occurredAt | date:'HH:mm'}}</div>
+        </div>
+    </div>
+</div>
+<div class="toast-stack" aria-live="polite">
+    <div class="alert-toast" ng-repeat="t in $ctrl.toasts"
+         ng-class="{'is-urgent': t.urgent, 'is-cancelled': t.cancelled}">
+        <button type="button" class="toast-close" ng-click="$ctrl.dismiss(t)" aria-label="Close">&times;</button>
+        <div class="toast-title">{{t.title}}</div>
+        <div>{{t.petName}} &middot; {{t.visitType}} &middot; {{t.visitDate}}</div>
+        <div class="toast-time">{{t.occurredAt | date:'HH:mm:ss'}}</div>
+    </div>
+</div>

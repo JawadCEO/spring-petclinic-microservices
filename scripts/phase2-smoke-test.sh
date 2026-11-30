@@ -13,7 +13,18 @@ set -o pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOST="${HOST:-localhost}"
-GATEWAY="http://${HOST}:8080"
+# the gateway's host port can be moved in .env (GATEWAY_PORT), so ask compose where it is published
+detect_gateway_port() {
+  local mapping
+  mapping="$(docker compose port api-gateway 8080 2> /dev/null | tr -d '\r')"
+  if [[ -n "${mapping}" ]]; then
+    echo "${mapping##*:}"
+  else
+    echo 8080
+  fi
+}
+GATEWAY_PORT="${GATEWAY_PORT:-$(detect_gateway_port)}"
+GATEWAY="http://${HOST}:${GATEWAY_PORT}"
 TIMEOUT=20
 OWNER_ID=1
 PET_ID=1

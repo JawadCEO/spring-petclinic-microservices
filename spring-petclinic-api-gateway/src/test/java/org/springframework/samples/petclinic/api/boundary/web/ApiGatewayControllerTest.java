@@ -59,6 +59,7 @@ class ApiGatewayControllerTest {
             .uri("/api/gateway/owners/1")
             .exchange()
             .expectStatus().isOk()
+            .expectHeader().doesNotExist("X-Petclinic-Degraded")
             .expectBody()
             .jsonPath("$.pets[0].name").isEqualTo("Garfield")
             .jsonPath("$.pets[0].visits[0].description").isEqualTo("First visit");
@@ -89,6 +90,7 @@ class ApiGatewayControllerTest {
             .uri("/api/gateway/owners/1")
             .exchange()
             .expectStatus().isOk()
+            .expectHeader().valueEquals("X-Petclinic-Degraded", "true")
             .expectBody()
             .jsonPath("$.pets[0].name").isEqualTo("Garfield")
             .jsonPath("$.pets[0].visits").isEmpty();

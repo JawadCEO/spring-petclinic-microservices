@@ -26,8 +26,9 @@ open browsers. The gateway gains rate limiting and a visit-specific fallback.
 | [contracts/README.md](contracts/README.md) | The VisitEvent contract and its test |
 | [docs/reports/phase1-progress-report.md](docs/reports/phase1-progress-report.md) | Phase 1 progress report and retrospective |
 
-Status: Phase 1 (setup and contracts) is merged. Phase 2 (event pipeline and live push) is in
-review; see [docs/reports/phase2-progress.md](docs/reports/phase2-progress.md).
+Status: Phases 1 and 2 are merged. Phase 3 (live alerts in the UI, rate limiting, the visits
+fallback and banner, end-to-end test) is in review; see
+[docs/reports/phase3-progress.md](docs/reports/phase3-progress.md).
 
 The rest of this README is the upstream documentation.
 

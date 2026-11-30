@@ -44,7 +44,7 @@ jobs:
       run: python contracts/validate-events.py --expect 16
 
   stack-smoke-test:
-    name: Smoke and regression tests on the running stack
+    name: Smoke, end-to-end and regression tests on the running stack
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -58,17 +58,21 @@ jobs:
       run: ./mvnw -B clean install -P buildDocker -DskipTests
     - name: Start the stack
       run: docker compose up -d
-    - name: Phase 2 smoke test
+    - name: Backend regression test
       env:
         WAIT: '300'
-      run: ./scripts/phase2-smoke-test.sh
-    - name: Backend regression test
-      run: ./scripts/regression-backend.sh
+      run: |
+        ./scripts/phase1-smoke-test.sh > /dev/null
+        ./scripts/regression-backend.sh
+    - name: Phase 3 smoke test (includes Phases 1 and 2, end to end, outage, rate limit)
+      env:
+        WAIT: '300'
+      run: ./scripts/phase3-smoke-test.sh
     - name: Show what happened
       if: failure()
       run: |
         docker compose ps -a
-        docker compose logs --tail 60 visits-service notification-alert-service api-gateway
+        docker compose logs --tail 60 visits-service notification-alert-service api-gateway redis
 
   shellcheck:
     name: ShellCheck
