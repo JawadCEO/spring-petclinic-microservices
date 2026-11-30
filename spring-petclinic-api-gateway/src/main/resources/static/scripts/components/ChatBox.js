@@ -9,6 +9,30 @@ function renderMarkdown(content) {
     return DOMPurify.sanitize(marked.parse(content));
 }
 
+const sessionIdKey = 'petclinic.chat.sessionId';
+
+function newSessionId() {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+    }
+    // crypto.randomUUID() needs a secure context (HTTPS or localhost).
+    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
+// One chat session per browser, so the genai-service keeps a separate history for each user.
+function chatSessionId() {
+    try {
+        let sessionId = localStorage.getItem(sessionIdKey);
+        if (!sessionId) {
+            sessionId = newSessionId();
+            localStorage.setItem(sessionIdKey, sessionId);
+        }
+        return sessionId;
+    } catch {
+        return null;
+    }
+}
+
 export const ChatBox = {
     setup() {
         const storageKey = 'petclinic.chat.messages';
@@ -44,7 +68,12 @@ export const ChatBox = {
 
             const errorContext = clearError();
             try {
-                const answer = await request('/api/genai/chatclient', jsonRequest('POST', query));
+                const options = jsonRequest('POST', query);
+                const sessionId = chatSessionId();
+                if (sessionId) {
+                    options.headers['X-Session-Id'] = sessionId;
+                }
+                const answer = await request('/api/genai/chatclient', options);
                 messages.value.push({
                     author: 'bot',
                     content: answer
