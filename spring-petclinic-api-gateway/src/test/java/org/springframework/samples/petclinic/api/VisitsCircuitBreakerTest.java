@@ -40,8 +40,11 @@ class VisitsCircuitBreakerTest {
         visits.setDispatcher(new Dispatcher() {
             @Override
             public MockResponse dispatch(RecordedRequest request) {
+                if (request.getPath().contains("boom")) {
+                    return new MockResponse.Builder().code(500).body("a bug").build();
+                }
                 return failing.get()
-                    ? new MockResponse.Builder().code(500).body("boom").build()
+                    ? new MockResponse.Builder().code(503).body("unavailable").build()
                     : new MockResponse.Builder().addHeader("Content-Type", "application/json").body("[]").build();
             }
         });
@@ -59,6 +62,7 @@ class VisitsCircuitBreakerTest {
 
     @Test
     void opensServesTheVisitsFallbackAndClosesAgain() throws Exception {
+        failing.set(true);
         WebTestClient timed = client.mutate().responseTimeout(Duration.ofSeconds(15)).build();
 
         // 10 failing calls: each is answered by the visits fallback, and the breaker opens
@@ -83,6 +87,13 @@ class VisitsCircuitBreakerTest {
                 .expectHeader().doesNotExist("X-Petclinic-Degraded");
         }
         assertThat(visits.getRequestCount()).isEqualTo(callsWhenOpened + 4);
+    }
+
+    @Test
+    void aServerErrorIsPassedThroughNotHiddenAsAnOutage() {
+        client.get().uri("/api/visit/owners/1/pets/1/visits?boom").exchange()
+            .expectStatus().isEqualTo(500)
+            .expectHeader().doesNotExist("X-Petclinic-Degraded");
     }
 
     private static void expectFallback(WebTestClient.ResponseSpec response) {

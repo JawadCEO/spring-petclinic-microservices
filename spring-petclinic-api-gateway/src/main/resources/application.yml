@@ -45,8 +45,8 @@ spring:
                   args:
                     name: visitsCircuitBreaker
                     fallbackUri: forward:/fallback/visits
+                    # A 500 is a bug to see, not an outage, so it is passed through
                     statusCodes:
-                      - 500
                       - 502
                       - 503
                       - 504

@@ -2,14 +2,19 @@
 
 /**
  * Live visit alerts from notification-alert-service: a STOMP subscription to /topic/notifications
- * over the gateway's /ws route. Small enough to need no client library. Reconnects after 5 seconds
- * when the connection drops, for example while the alert service restarts.
+ * over the gateway's /ws route. Small enough to need no client library.
+ * Heartbeats both ways every 10 seconds; with nothing heard for 30 seconds the connection counts as
+ * dropped. A dropped connection is reopened after 5 seconds, and every (re)connection is announced,
+ * so the bell can fetch what it missed.
  */
 angular.module('notifications')
-    .factory('AlertStream', ['$rootScope', '$timeout', function ($rootScope, $timeout) {
+    .factory('AlertStream', ['$rootScope', '$timeout', '$interval', function ($rootScope, $timeout, $interval) {
         var listeners = [];
+        var connectListeners = [];
         var socket = null;
         var buffer = '';
+        var heartbeat = null;
+        var lastHeard = 0;
 
         function url() {
             return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
@@ -43,12 +48,23 @@ angular.module('notifications')
             return {command: frame.slice(0, split).split('\n')[0], body: frame.slice(split + 2)};
         }
 
-        function deliver(alert) {
+        function notify(list, value) {
             $rootScope.$applyAsync(function () {
-                listeners.forEach(function (listener) {
-                    listener(alert);
+                list.forEach(function (listener) {
+                    listener(value);
                 });
             });
+        }
+
+        function startHeartbeat(ws) {
+            $interval.cancel(heartbeat);
+            heartbeat = $interval(function () {
+                if (Date.now() - lastHeard > 30000) {
+                    ws.close();
+                    return;
+                }
+                ws.send('\n');
+            }, 10000, 0, false);
         }
 
         function connect() {
@@ -56,16 +72,20 @@ angular.module('notifications')
             socket = ws;
             buffer = '';
             ws.onopen = function () {
-                send(ws, 'CONNECT', {'accept-version': '1.2', 'host': location.hostname, 'heart-beat': '0,0'});
+                lastHeard = Date.now();
+                send(ws, 'CONNECT', {'accept-version': '1.2', 'host': location.hostname, 'heart-beat': '10000,10000'});
             };
             ws.onmessage = function (event) {
+                lastHeard = Date.now();
                 frames(event.data).forEach(function (raw) {
                     var frame = parse(raw);
                     if (frame.command === 'CONNECTED') {
                         send(ws, 'SUBSCRIBE', {'id': 'alerts', 'destination': '/topic/notifications'});
+                        startHeartbeat(ws);
+                        notify(connectListeners);
                     } else if (frame.command === 'MESSAGE') {
                         try {
-                            deliver(JSON.parse(frame.body));
+                            notify(listeners, JSON.parse(frame.body));
                         } catch (unreadable) {
                             // not an alert; ignore it
                         }
@@ -73,20 +93,31 @@ angular.module('notifications')
                 });
             };
             ws.onclose = function () {
+                $interval.cancel(heartbeat);
                 socket = null;
                 $timeout(connect, 5000);
             };
         }
 
         return {
-            subscribe: function (listener) {
+            /**
+             * @param listener  called with each alert
+             * @param onConnect called after each (re)connection
+             */
+            subscribe: function (listener, onConnect) {
                 listeners.push(listener);
+                if (onConnect) {
+                    connectListeners.push(onConnect);
+                }
                 if (!socket) {
                     connect();
                 }
                 return function () {
                     listeners = listeners.filter(function (l) {
                         return l !== listener;
+                    });
+                    connectListeners = connectListeners.filter(function (l) {
+                        return l !== onConnect;
                     });
                 };
             }

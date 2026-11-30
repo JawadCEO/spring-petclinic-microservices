@@ -6,6 +6,8 @@ angular.module('ownerDetails')
 
         $http.get('api/gateway/owners/' + $stateParams.ownerId).then(function (resp) {
             self.owner = resp.data;
+            // set by the gateway when it could not get the visits (W12)
+            self.visitsDegraded = resp.headers('X-Petclinic-Degraded') === 'true';
         });
 
         self.cancelVisit = function (pet, visit) {

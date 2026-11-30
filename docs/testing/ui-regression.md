@@ -31,6 +31,19 @@ one did not fit the sprint.
 | 12b | Stop visits-service, click Cancel | A red "Could not cancel this visit" message beside the button |
 | 13 | Check the audit search again | One more record, VISIT_CANCELLED |
 
+## Phase 3 additions
+
+| # | Step | Expected |
+|---|---|---|
+| 14 | Open the UI in two windows; book a visit in one | In the other, a toast with the pet's name, type, date and time; the bell counts 1 |
+| 15 | Book with type EMERGENCY | The toast is red and stays about 15 seconds |
+| 16 | Cancel that visit | A grey "Visit cancelled" toast, not shown as an emergency |
+| 17 | Open the bell | The count resets; the list shows the latest alerts, newest first |
+| 18 | Reload the page and open the bell | The latest alerts are still listed (read from the audit trail) |
+| 19 | `docker compose stop visits-service`, open Add Visit | A banner replaces the booking form |
+| 20 | Same, open an owner's page | A warning that visits may be missing |
+| 21 | `docker compose start visits-service`, wait on Add Visit | The form returns by itself within about a minute |
+
 ## Results
 
 | Date | Where | Steps | Result | Stack |

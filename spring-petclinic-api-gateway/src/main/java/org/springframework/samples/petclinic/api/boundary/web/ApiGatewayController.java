@@ -21,6 +21,7 @@ import org.springframework.samples.petclinic.api.application.CustomersServiceCli
 import org.springframework.samples.petclinic.api.application.VisitsServiceClient;
 import org.springframework.samples.petclinic.api.dto.OwnerDetails;
 import org.springframework.samples.petclinic.api.dto.Visits;
+import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -51,14 +52,21 @@ public class ApiGatewayController {
         this.cbFactory = cbFactory;
     }
 
+    /**
+     * The owner with pets and visits. When visits-service cannot answer, the pets come back without
+     * visits and the response carries the degraded header, so the page can say visits are missing.
+     */
     @GetMapping(value = "owners/{ownerId}")
-    public Mono<OwnerDetails> getOwnerDetails(final @PathVariable int ownerId) {
+    public Mono<OwnerDetails> getOwnerDetails(final @PathVariable int ownerId, ServerHttpResponse response) {
         return customersServiceClient.getOwner(ownerId)
             .flatMap(owner ->
                 visitsServiceClient.getVisitsForPets(owner.getPetIds())
                     .transform(it -> {
                         ReactiveCircuitBreaker cb = cbFactory.create("getOwnerDetails");
-                        return cb.run(it, throwable -> emptyVisitsForPets());
+                        return cb.run(it, throwable -> {
+                            response.getHeaders().set(VisitsFallbackController.DEGRADED_HEADER, "true");
+                            return emptyVisitsForPets();
+                        });
                     })
                     .map(addVisitsToOwner(owner))
             );

@@ -92,12 +92,30 @@ On Jawad's laptop (Windows 11, JDK 17, Docker Desktop), 2026-11-25 to 2026-11-29
 - **A test that waited forever.** The first rate limit test had no backend, so every request
   waited out the 10-second circuit breaker; it now uses a stand-in vets-service.
 
+## Review of pull request #5
+
+Sneha's review on 2026-11-30: 12 comments, changes requested.
+
+| # | Comment | Resolution |
+|---|---|---|
+| 1 | Owner page hides an outage | Fixed: the gateway marks the owner page with the degraded header when visits are missing, and the page shows a warning |
+| 2 | Bell lookups can use up the rate limit | Fixed: pet names come from the owner page endpoint, one cached call per owner, outside the limit |
+| 3 | Every client behind one address shares a bucket | Documented; `X-Forwarded-For` deliberately not used, since any client could set it |
+| 4 | Alerts lost on reload or reconnect | Fixed: on every (re)connection the bell reads the latest 20 records from the audit trail and adds what it missed |
+| 5 | A 500 is shown as an outage | Changed: only 502, 503, 504 and no answer open the breaker; a 500 is passed through |
+| 6 | 10 seconds before the fallback | Changed: the visits breaker answers after 3 seconds |
+| 7 | Owner page not rate limited | Documented in SETUP.md |
+| 8 | No UI test with a stubbed WebSocket | UI checklist steps 14 to 21 added, with the recorded run; no automated UI test framework was added |
+| 9 | Smoke test stops visits-service | Warning at the top of SETUP.md |
+| 10 | End-to-end test always uses owner 6, pet 7 | Documented, with `OWNER_ID` and `PET_ID` |
+| 11 | No STOMP heartbeats | Fixed: heartbeats every 10 seconds both ways; silence for 30 seconds closes and reopens the connection |
+| 12 | 8080 still mentioned | SETUP.md says to use `GATEWAY_PORT` where it was moved |
+
 ## Known limits
 
 - One client IP = one bucket: every browser on one laptop shares 20 requests of burst.
 - `/api/gateway/owners/{id}` (the owner page) is built by the gateway itself, not routed, so the
   rate limit does not apply to it.
-- The bell keeps alerts only while the page is open; a reload starts from zero.
 - No automated UI tests; W10 and W13 were checked by hand in a browser.
 - Limits carried from Phase 2: the owner id is not checked, the dead-letter topic is not replayed,
   visit ids repeat after a restart.

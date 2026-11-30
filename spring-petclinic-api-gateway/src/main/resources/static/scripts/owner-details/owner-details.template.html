@@ -1,5 +1,11 @@
 <h2>Owner Information</h2>
 
+<div class="alert alert-warning degraded-banner" role="alert" ng-if="$ctrl.visitsDegraded">
+    <strong>Visits are temporarily unavailable.</strong>
+    The visits below may be missing, and booking or cancelling will not work until the visits
+    service is back. Reload the page in a moment.
+</div>
+
 <table class="table table-striped">
     <tr>
         <th class="col-sm-3">Name</th>
